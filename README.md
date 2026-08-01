@@ -58,7 +58,9 @@ whole space over a couple of hours, while every base keyword is checked every ru
     in the original investigation and it is flagged automatically.
 - **Triage** — status (`new` / `confirmed` / `false positive` / `taken down`)
   and free-text notes per domain, drivable entirely from the keyboard
-  (`j`/`k` to move, `1`–`4` to set a status, `e` to expand, `?` for the full list).
+  (`j`/`k` to move, `1`–`4` to set a status, `x` to select, `e` to expand, `?`
+  for the full list). Select several and mark them in one action — after a scan
+  surfaces twenty domains, most of them get the same verdict.
 - **Report** — a pre-filled abuse report per domain, assembled from the evidence
   already gathered: registration date, registrar, nameservers, addresses, the
   observed HTTP behaviour, and an explicit statement that the investigation was

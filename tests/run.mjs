@@ -7,6 +7,8 @@ import { isBlockedAddress, normalizeHostname } from '../lib/net-guard.ts';
 import { timingSafeEqual, createSessionToken, verifySessionToken } from '../lib/session.ts';
 import { buildTerms, chunk, collectCandidates, isIgnored, matchesWatchedTld } from '../lib/scan.ts';
 import { isInspectResult } from '../lib/inspect-types.ts';
+import { MAX_BULK_IDS, parseIdList } from '../lib/domains.ts';
+import { __isTypingTarget as isTypingTarget } from '../app/components/useKeyboardTriage.ts';
 import { abuseReportSubject, buildAbuseReport } from '../lib/abuse-report.ts';
 import { escapeHtml } from '../lib/telegram.ts';
 import { defang } from '../lib/format.ts';
@@ -351,6 +353,72 @@ await test('rows from an older schema are rejected instead of crashing the rende
   ]) {
     assert.equal(isInspectResult(bad), false, `should reject ${JSON.stringify(bad)?.slice(0, 40)}`);
   }
+});
+
+/* -------------------------------------------------------------------------- */
+section('bulk selection input');
+
+await test('parseIdList accepts a clean list and de-duplicates it', () => {
+  assert.deepEqual(parseIdList([3, 1, 2]), [3, 1, 2]);
+  assert.deepEqual(parseIdList([5, 5, 5]), [5]);
+});
+
+await test('parseIdList rejects anything that is not a positive integer', () => {
+  // Coercing these would widen what a caller can address, so they are refused
+  // rather than cleaned up.
+  for (const bad of [
+    [],
+    ['1'],
+    [1, '2'],
+    [1.5],
+    [0],
+    [-3],
+    [Number.NaN],
+    [Number.POSITIVE_INFINITY],
+    [null],
+    [undefined],
+    [{}],
+    [[1]],
+    'nope',
+    null,
+    undefined,
+    42,
+  ]) {
+    assert.equal(parseIdList(bad), null, `should reject ${JSON.stringify(bad) ?? String(bad)}`);
+  }
+});
+
+await test('parseIdList caps the batch size', () => {
+  const atLimit = Array.from({ length: MAX_BULK_IDS }, (_, i) => i + 1);
+  assert.equal(parseIdList(atLimit)?.length, MAX_BULK_IDS);
+  assert.equal(parseIdList([...atLimit, MAX_BULK_IDS + 1]), null);
+});
+
+await test('the keyboard guard fires for text fields but not for checkboxes', () => {
+  // Treating every <input> as a text field silently killed navigation the
+  // moment you ticked a selection checkbox.
+  class FakeElement {
+    constructor(tagName, type) {
+      this.tagName = tagName;
+      this.type = type;
+      this.isContentEditable = false;
+    }
+  }
+  // Stand-ins for the DOM classes the guard checks with `instanceof`.
+  globalThis.HTMLElement = FakeElement;
+  globalThis.HTMLInputElement = class FakeInput extends FakeElement {};
+
+  const input = (type) => Object.assign(new globalThis.HTMLInputElement('INPUT', type), { type });
+
+  assert.equal(isTypingTarget(input('text')), true);
+  assert.equal(isTypingTarget(input('search')), true);
+  assert.equal(isTypingTarget(input('password')), true);
+  assert.equal(isTypingTarget(input('checkbox')), false, 'checkboxes must not block navigation');
+  assert.equal(isTypingTarget(input('radio')), false);
+  assert.equal(isTypingTarget(new FakeElement('TEXTAREA')), true);
+  assert.equal(isTypingTarget(new FakeElement('SELECT')), true);
+  assert.equal(isTypingTarget(new FakeElement('BUTTON')), false);
+  assert.equal(isTypingTarget(null), false);
 });
 
 /* -------------------------------------------------------------------------- */

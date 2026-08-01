@@ -59,8 +59,10 @@ mientras que las keywords base se consultan siempre.
     página de phishing a la víctima apuntada y a todo el resto le devuelve un 404. Fue el hallazgo clave de la investigación original y se marca solo.
 - **Clasifica** — estado (`new` / `confirmed` / `false positive` / `taken down`)
   y notas libres por dominio, manejable enteramente desde el teclado
-  (`j`/`k` para moverte, `1`–`4` para asignar estado, `e` para expandir, `?` para
-  ver la lista completa).
+  (`j`/`k` para moverte, `1`–`4` para asignar estado, `x` para seleccionar, `e`
+  para expandir, `?` para ver la lista completa). Podés seleccionar varios y
+  marcarlos de una: después de un scan con veinte hallazgos, casi todos llevan
+  el mismo veredicto.
 - **Reporta** — un reporte de abuse pre-armado por dominio, con la evidencia ya
   recolectada: fecha de registro, registrador, nameservers, direcciones, el
   comportamiento HTTP observado, y una aclaración explícita de que la

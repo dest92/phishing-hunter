@@ -1,9 +1,15 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 
-import { SORT_KEYS, type DomainRow, type DomainStatus, type SortKey } from '@/lib/domains';
+import {
+  MAX_BULK_IDS,
+  SORT_KEYS,
+  type DomainRow,
+  type DomainStatus,
+  type SortKey,
+} from '@/lib/domains';
 import { type InspectResult, isInspectResult } from '@/lib/inspect-types';
 import { STATUS_LABELS } from '@/lib/format';
 
@@ -14,6 +20,7 @@ import {
   ExpandButton,
   FreshDot,
   MatchBadge,
+  SelectBox,
   StatusSelect,
   Timing,
   isFresh,
@@ -63,104 +70,161 @@ export function DomainTable({
   const [overrides, setOverrides] = useState<Map<number, DomainRow>>(() => new Map());
   const rows = initialDomains.map((row) => overrides.get(row.id) ?? row);
 
+  const [selected, setSelected] = useState<Set<number>>(() => new Set());
   const [expanded, setExpanded] = useState<number | null>(null);
   const [search, setSearch] = useState(activeSearch);
   const [busy, setBusy] = useState<number | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const now = serverNow;
   const filtered = Boolean(activeStatus) || Boolean(activeSearch);
 
-  const applyRow = useCallback((row: DomainRow) => {
+  const applyRow = (row: DomainRow) => {
     setOverrides((current) => new Map(current).set(row.id, row));
-  }, []);
+  };
 
-  const navigate = useCallback(
-    (updates: Record<string, string | null>) => {
-      const params = new URLSearchParams(searchParams.toString());
-      for (const [key, value] of Object.entries(updates)) {
-        if (value === null || value === '') params.delete(key);
-        else params.set(key, value);
-      }
-      const query = params.toString();
-      router.push(query ? `/?${query}` : '/');
-    },
-    [router, searchParams],
-  );
+  const navigate = (updates: Record<string, string | null>) => {
+    const params = new URLSearchParams(searchParams.toString());
+    for (const [key, value] of Object.entries(updates)) {
+      if (value === null || value === '') params.delete(key);
+      else params.set(key, value);
+    }
+    const query = params.toString();
+    router.push(query ? `/?${query}` : '/');
+  };
 
-  const patchDomain = useCallback(
-    async (row: DomainRow, patch: { status?: DomainStatus; notes?: string | null }) => {
-      const id = row.id;
-      // Apply immediately and roll back if the server disagrees. Triage is a
-      // rapid keyboard/click loop; waiting a round-trip per status change makes
-      // the whole queue feel stuck.
-      const previous = row;
-      applyRow({
-        ...row,
-        ...(patch.status !== undefined ? { status: patch.status } : {}),
-        ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+  const patchDomain = async (
+    row: DomainRow,
+    patch: { status?: DomainStatus; notes?: string | null },
+  ) => {
+    const id = row.id;
+    // Apply immediately and roll back if the server disagrees. Triage is a
+    // rapid keyboard/click loop; waiting a round-trip per status change makes
+    // the whole queue feel stuck.
+    const previous = row;
+    applyRow({
+      ...row,
+      ...(patch.status !== undefined ? { status: patch.status } : {}),
+      ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+    });
+
+    setBusy(id);
+    setError(null);
+    try {
+      const response = await fetch(`/api/domains/${id}`, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(patch),
       });
+      const data = (await response.json().catch(() => null)) as {
+        domain?: DomainRow;
+        error?: string;
+      } | null;
 
-      setBusy(id);
-      setError(null);
-      try {
-        const response = await fetch(`/api/domains/${id}`, {
-          method: 'PATCH',
-          credentials: 'same-origin',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(patch),
-        });
-        const data = (await response.json().catch(() => null)) as {
-          domain?: DomainRow;
-          error?: string;
-        } | null;
-
-        if (!response.ok || !data?.domain) {
-          applyRow(previous);
-          setError(data?.error ?? `Update failed (${response.status}).`);
-          return;
-        }
-        applyRow(data.domain);
-      } catch {
+      if (!response.ok || !data?.domain) {
         applyRow(previous);
-        setError('Network error while saving.');
-      } finally {
-        setBusy(null);
+        setError(data?.error ?? `Update failed (${response.status}).`);
+        return;
       }
-    },
-    [applyRow],
-  );
+      applyRow(data.domain);
+    } catch {
+      applyRow(previous);
+      setError('Network error while saving.');
+    } finally {
+      setBusy(null);
+    }
+  };
 
-  const inspect = useCallback(
-    async (row: DomainRow) => {
-      setBusy(row.id);
-      setError(null);
-      try {
-        const response = await fetch('/api/inspect', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ id: row.id }),
-        });
-        const data = (await response.json().catch(() => null)) as {
-          result?: InspectResult;
-          error?: string;
-        } | null;
+  const inspect = async (row: DomainRow) => {
+    setBusy(row.id);
+    setError(null);
+    try {
+      const response = await fetch('/api/inspect', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: row.id }),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        result?: InspectResult;
+        error?: string;
+      } | null;
 
-        if (!response.ok || !data?.result) {
-          setError(data?.error ?? `Inspection failed (${response.status}).`);
-          return;
-        }
-        applyRow({ ...row, inspect_data: data.result, last_inspect: data.result.inspectedAt });
-        setExpanded(row.id);
-      } catch {
-        setError('Network error during inspection.');
-      } finally {
-        setBusy(null);
+      if (!response.ok || !data?.result) {
+        setError(data?.error ?? `Inspection failed (${response.status}).`);
+        return;
       }
-    },
-    [applyRow],
-  );
+      applyRow({ ...row, inspect_data: data.result, last_inspect: data.result.inspectedAt });
+      setExpanded(row.id);
+    } catch {
+      setError('Network error during inspection.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const toggleSelected = (id: number) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else if (next.size < MAX_BULK_IDS) next.add(id);
+      return next;
+    });
+  };
+
+  const selectedRows = rows.filter((row) => selected.has(row.id));
+  const allSelected = rows.length > 0 && selectedRows.length === rows.length;
+
+  const toggleSelectAll = () => {
+    setSelected((current) =>
+      current.size >= rows.length && rows.length > 0
+        ? new Set()
+        : new Set(rows.slice(0, MAX_BULK_IDS).map((row) => row.id)),
+    );
+  };
+
+  /**
+   * Apply one status to every selected row in a single request.
+   *
+   * Optimistic like the single-row path, and rolls the whole batch back
+   * together on failure — a half-applied bulk action is worse than none.
+   */
+  const bulkSetStatus = async (status: DomainStatus) => {
+    const targets = rows.filter((row) => selected.has(row.id));
+    if (targets.length === 0) return;
+
+    setBulkBusy(true);
+    setError(null);
+    for (const row of targets) applyRow({ ...row, status });
+
+    try {
+      const response = await fetch('/api/domains', {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ids: targets.map((row) => row.id), status }),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        domains?: DomainRow[];
+        error?: string;
+      } | null;
+
+      if (!response.ok || !data?.domains) {
+        for (const row of targets) applyRow(row);
+        setError(data?.error ?? `Bulk update failed (${response.status}).`);
+        return;
+      }
+      for (const row of data.domains) applyRow(row);
+      setSelected(new Set());
+    } catch {
+      for (const row of targets) applyRow(row);
+      setError('Network error during bulk update.');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -175,8 +239,15 @@ export function DomainTable({
       const status = statuses[statusIndex];
       if (row && status && row.status !== status) patchDomain(row, { status });
     },
+    onToggleSelect: (index) => {
+      const row = rows[index];
+      if (row) toggleSelected(row.id);
+    },
     onFocusSearch: () => searchRef.current?.focus(),
-    onEscape: () => setExpanded(null),
+    onEscape: () => {
+      setExpanded(null);
+      setSelected(new Set());
+    },
   });
 
   // Keep the keyboard cursor in view as it moves down a long page.
@@ -235,6 +306,16 @@ export function DomainTable({
         </p>
       ) : null}
 
+      {selectedRows.length > 0 ? (
+        <BulkBar
+          count={selectedRows.length}
+          statuses={statuses}
+          busy={bulkBusy}
+          onApply={bulkSetStatus}
+          onClear={() => setSelected(new Set())}
+        />
+      ) : null}
+
       {rows.length === 0 ? (
         <EmptyState
           filtered={filtered}
@@ -248,6 +329,14 @@ export function DomainTable({
               <caption className="sr-only">Domains detected in Certificate Transparency.</caption>
               <thead>
                 <tr className="border-b border-(--color-line) text-[11px] uppercase tracking-wider text-(--color-muted)">
+                  <th className="w-[3%] px-3 py-2 font-normal">
+                    <SelectBox
+                      checked={allSelected}
+                      indeterminate={selectedRows.length > 0}
+                      label="Select all domains on this page"
+                      onChange={toggleSelectAll}
+                    />
+                  </th>
                   <SortableTh
                     label="domain"
                     sortKey="domain"
@@ -301,6 +390,13 @@ export function DomainTable({
                         }`}
                       >
                         <Td>
+                          <SelectBox
+                            checked={selected.has(row.id)}
+                            label={`Select ${row.domain}`}
+                            onChange={() => toggleSelected(row.id)}
+                          />
+                        </Td>
+                        <Td>
                           <div className="flex items-center gap-2">
                             <FreshDot fresh={fresh} />
                             <DomainName domain={row.domain} fresh={fresh} />
@@ -343,7 +439,7 @@ export function DomainTable({
 
                       {open ? (
                         <tr className="border-b border-(--color-line)">
-                          <td colSpan={8} className="bg-(--color-bg)/60 px-3 py-4">
+                          <td colSpan={9} className="bg-(--color-bg)/60 px-3 py-4">
                             {detailFor(row)}
                           </td>
                         </tr>
@@ -370,6 +466,13 @@ export function DomainTable({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 items-start gap-2">
+                      <span className="mt-0.5">
+                        <SelectBox
+                          checked={selected.has(row.id)}
+                          label={`Select ${row.domain}`}
+                          onChange={() => toggleSelected(row.id)}
+                        />
+                      </span>
                       <span className="mt-1.5">
                         <FreshDot fresh={fresh} />
                       </span>
@@ -469,8 +572,9 @@ function ShortcutHelp({ statuses, onClose }: { statuses: DomainStatus[]; onClose
       (status, index) =>
         [String(index + 1), `mark ${STATUS_LABELS[status] ?? status}`] as [string, string],
     ),
+    ['x', 'select or deselect for a bulk action'],
     ['/', 'focus the filter box'],
-    ['Esc', 'collapse details, or leave the current field'],
+    ['Esc', 'clear selection, collapse details, or leave the current field'],
     ['?', 'toggle this help'],
   ];
 
@@ -652,6 +756,60 @@ function Toolbar({
           filter
         </button>
       </form>
+    </div>
+  );
+}
+
+/**
+ * Bulk action bar.
+ *
+ * After a scan surfaces twenty domains, most of them get the same verdict.
+ * Marking them one at a time is the last tedious loop in triage.
+ */
+function BulkBar({
+  count,
+  statuses,
+  busy,
+  onApply,
+  onClear,
+}: {
+  count: number;
+  statuses: DomainStatus[];
+  busy: boolean;
+  onApply: (status: DomainStatus) => void;
+  onClear: () => void;
+}) {
+  return (
+    <div
+      role="region"
+      aria-label="Bulk actions"
+      className="mb-3 flex flex-wrap items-center gap-2 rounded border border-(--color-accent)/40 bg-(--color-accent)/5 px-3 py-2"
+    >
+      <span aria-live="polite" className="text-xs text-(--color-accent)">
+        {count} selected
+      </span>
+
+      <span className="text-xs text-(--color-muted)">mark as</span>
+      {statuses.map((status) => (
+        <button
+          key={status}
+          type="button"
+          disabled={busy}
+          onClick={() => onApply(status)}
+          className="rounded border border-(--color-line) bg-(--color-panel) px-2.5 py-1 text-xs text-(--color-ink) transition-colors hover:border-(--color-accent)/60 hover:text-(--color-accent) disabled:opacity-40"
+        >
+          {STATUS_LABELS[status] ?? status}
+        </button>
+      ))}
+
+      <button
+        type="button"
+        onClick={onClear}
+        disabled={busy}
+        className="ml-auto text-xs text-(--color-muted) transition-colors hover:text-(--color-ink) disabled:opacity-40"
+      >
+        clear selection
+      </button>
     </div>
   );
 }

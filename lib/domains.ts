@@ -157,6 +157,47 @@ export async function updateDomain(
   return rows[0] ?? null;
 }
 
+/** Largest bulk selection accepted in one request. */
+export const MAX_BULK_IDS = 200;
+
+/**
+ * Validate a client-supplied list of domain ids.
+ * Returns null when the payload is not a usable list of positive integers.
+ */
+export function parseIdList(value: unknown): number[] | null {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_BULK_IDS) return null;
+
+  const ids = new Set<number>();
+  for (const entry of value) {
+    // Reject strings, floats, negatives and NaN rather than coercing them: a
+    // silent coercion here would widen what the caller can address.
+    if (typeof entry !== 'number' || !Number.isInteger(entry) || entry <= 0) return null;
+    ids.add(entry);
+  }
+  return [...ids];
+}
+
+/**
+ * Set the status of many domains in one statement.
+ *
+ * `= ANY($1::int[])` rather than a loop: the driver speaks HTTP, so a loop over
+ * 200 selected rows is 200 network round-trips.
+ */
+export async function updateDomainsStatus(
+  ids: number[],
+  status: DomainStatus,
+): Promise<DomainRow[]> {
+  if (ids.length === 0) return [];
+
+  return (await getSql()`
+    UPDATE domains
+    SET status = ${status}::text
+    WHERE id = ANY(${ids}::int[])
+    RETURNING id, domain, keyword, match_distance, first_seen, cert_issued,
+              status, notes, last_inspect, inspect_data
+  `) as DomainRow[];
+}
+
 export async function saveInspection(id: number, result: InspectResult): Promise<void> {
   await getSql()`
     UPDATE domains

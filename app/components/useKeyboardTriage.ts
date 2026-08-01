@@ -22,18 +22,49 @@ export type TriageBindings = {
   onToggle: (index: number) => void;
   /** Set the status of the row at this index, by 1-based position in the list. */
   onSetStatus: (index: number, statusIndex: number) => void;
+  /** Add or remove the row at this index from the bulk selection. */
+  onToggleSelect: (index: number) => void;
   /** Focus the filter field. */
   onFocusSearch: () => void;
   /** Collapse whatever is open. */
   onEscape: () => void;
 };
 
+/**
+ * Input types that consume ordinary character keys. Deliberately not "every
+ * <input>": a focused checkbox does nothing useful with `j`, and treating it as
+ * a typing target silently killed navigation the moment you ticked a box.
+ */
+const TEXT_INPUT_TYPES = new Set([
+  'text',
+  'search',
+  'password',
+  'email',
+  'url',
+  'tel',
+  'number',
+  'date',
+  'datetime-local',
+  'month',
+  'week',
+  'time',
+]);
+
 /** True when the keystroke belongs to whatever the user is typing into. */
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
-  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+  if (target.tagName === 'TEXTAREA') return true;
+  // A <select> uses letter keys to jump between options.
+  if (target.tagName === 'SELECT') return true;
+  if (target instanceof HTMLInputElement) {
+    return TEXT_INPUT_TYPES.has(target.type.toLowerCase());
+  }
+  return false;
 }
+
+/** Exported for testing: the guard is what keeps the bindings from being a nuisance. */
+export const __isTypingTarget = isTypingTarget;
 
 export function useKeyboardTriage(bindings: TriageBindings) {
   const [cursor, setCursor] = useState<number | null>(null);
@@ -56,7 +87,8 @@ export function useKeyboardTriage(bindings: TriageBindings) {
       if (event.defaultPrevented) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
 
-      const { count, onToggle, onSetStatus, onFocusSearch, onEscape } = latest.current;
+      const { count, onToggle, onSetStatus, onToggleSelect, onFocusSearch, onEscape } =
+        latest.current;
 
       // Escape is the one key that must work from inside a field, so that
       // blurring the notes box does not require reaching for the mouse.
@@ -104,6 +136,12 @@ export function useKeyboardTriage(bindings: TriageBindings) {
           if (cursorRef.current !== null) {
             event.preventDefault();
             onToggle(cursorRef.current);
+          }
+          break;
+        case 'x':
+          if (cursorRef.current !== null) {
+            event.preventDefault();
+            onToggleSelect(cursorRef.current);
           }
           break;
         case '/':

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { DomainRow, DomainStatus } from '@/lib/domains';
 import { STATUS_LABELS, defang, hoursSince, relativeTime } from '@/lib/format';
@@ -76,6 +76,40 @@ export function CopyButton({
     >
       {copied ? '✓ copied' : label}
     </button>
+  );
+}
+
+/**
+ * Row selection checkbox. Uses a native input so keyboard, screen readers and
+ * form semantics come for free.
+ */
+export function SelectBox({
+  checked,
+  label,
+  onChange,
+  indeterminate = false,
+}: {
+  checked: boolean;
+  label: string;
+  onChange: () => void;
+  indeterminate?: boolean;
+}) {
+  // `indeterminate` is a DOM property, not an attribute, so it has to be set
+  // through a ref rather than in JSX.
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate && !checked;
+  }, [indeterminate, checked]);
+
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      checked={checked}
+      onChange={onChange}
+      aria-label={label}
+      className="size-3.5 shrink-0 cursor-pointer accent-(--color-accent)"
+    />
   );
 }
 
