@@ -58,7 +58,7 @@ export default async function DashboardPage({
   const [domains, counts, recent24h, latestScan, serverNow] = data;
 
   return (
-    <div className="mx-auto min-h-dvh w-full max-w-[1600px] px-4 py-5 sm:px-6">
+    <main className="mx-auto min-h-dvh w-full max-w-[1600px] px-4 py-5 sm:px-6">
       <Header
         counts={counts}
         recent24h={recent24h}
@@ -79,7 +79,7 @@ export default async function DashboardPage({
         serverNow={serverNow}
         reporter={abuseReportFrom()}
       />
-    </div>
+    </main>
   );
 }
 

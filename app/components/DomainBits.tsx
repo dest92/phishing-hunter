@@ -100,7 +100,7 @@ export function MatchBadge({ distance }: { distance: number }) {
 export function DomainAge({ days }: { days: number | null }) {
   if (days === null) {
     return (
-      <span className="text-(--color-muted)/60" title="Run an inspection to resolve the age">
+      <span className="text-(--color-muted)" title="Run an inspection to resolve the age">
         —
       </span>
     );
@@ -174,7 +174,7 @@ export function ExpandButton({
 }
 
 export function Timing({ value, now }: { value: string | null; now: number }) {
-  if (!value) return <span className="text-(--color-muted)/60">—</span>;
+  if (!value) return <span className="text-(--color-muted)">—</span>;
   return (
     <span className="text-(--color-muted)" title={new Date(value).toISOString()}>
       {relativeTime(value, now)}

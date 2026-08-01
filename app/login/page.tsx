@@ -26,9 +26,9 @@ export default async function LoginPage({
     <main className="flex min-h-dvh items-center justify-center p-6">
       <div className="w-full max-w-sm">
         <div className="mb-6 text-center">
-          <div className="mb-2 text-2xl tracking-tight text-(--color-accent)">
+          <h1 className="mb-2 text-2xl tracking-tight text-(--color-accent)">
             phishing<span className="text-(--color-muted)">-</span>hunter
-          </div>
+          </h1>
           <p className="text-xs text-(--color-muted)">
             Certificate Transparency monitoring console
           </p>

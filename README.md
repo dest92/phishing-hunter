@@ -232,6 +232,12 @@ npm run check       # everything CI runs
 The tests deliberately use no framework — a security tool should be auditable
 without first auditing its test harness.
 
+The UI is checked against axe-core (WCAG 2.1 AA) on the login page, the
+dashboard, the expanded inspection panel and the mobile layout, plus manual
+checks that axe cannot make: focus moves into the shortcut dialog, stays trapped
+while it is open, returns to the opener on close, and the keyboard cursor is
+announced to screen readers.
+
 ## Licence
 
 [MIT](LICENSE)

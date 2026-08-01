@@ -4,7 +4,7 @@
  */
 export default function Loading() {
   return (
-    <div className="mx-auto min-h-dvh w-full max-w-[1600px] px-4 py-5 sm:px-6" aria-busy="true">
+    <main className="mx-auto min-h-dvh w-full max-w-[1600px] px-4 py-5 sm:px-6" aria-busy="true">
       <span className="sr-only">Loading dashboard…</span>
 
       <div className="mb-5">
@@ -41,7 +41,7 @@ export default function Loading() {
           </div>
         ))}
       </div>
-    </div>
+    </main>
   );
 }
 

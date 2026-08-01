@@ -229,6 +229,14 @@ registradores, CDNs y CERTs.
 
 El uso legal en tu jurisdicción es responsabilidad tuya.
 
+## Accesibilidad
+
+La interfaz se verifica con axe-core (WCAG 2.1 AA) en el login, el dashboard, el
+panel de inspección expandido y el layout móvil, más chequeos manuales que axe no
+puede hacer: el foco entra al diálogo de atajos, queda atrapado mientras está
+abierto, vuelve al control que lo abrió al cerrarse, y el cursor de teclado se
+anuncia a lectores de pantalla.
+
 ## Licencia
 
 [MIT](LICENSE)

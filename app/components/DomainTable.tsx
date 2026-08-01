@@ -201,8 +201,18 @@ export function DomainTable({
   const ageOf = (row: DomainRow) =>
     isInspectResult(row.inspect_data) ? row.inspect_data.signals.domainAgeDays : null;
 
+  const cursorRow = cursor === null ? null : rows[cursor];
+
   return (
     <section aria-label="Detected domains">
+      {/* The keyboard cursor is a purely visual accent bar, which tells a
+          screen-reader user nothing. Announce it instead. */}
+      <p aria-live="polite" className="sr-only">
+        {cursorRow
+          ? `${cursorRow.domain}, status ${STATUS_LABELS[cursorRow.status] ?? cursorRow.status}`
+          : ''}
+      </p>
+
       <Toolbar
         statuses={statuses}
         activeStatus={activeStatus}
@@ -465,13 +475,11 @@ function ShortcutHelp({ statuses, onClose }: { statuses: DomainStatus[]; onClose
   ];
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Keyboard shortcuts"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-      onClick={onClose}
-    >
+    // A real modal, so it needs real focus management: move focus in, keep Tab
+    // inside while it is open, and hand focus back on close. `aria-modal` alone
+    // is a promise to assistive tech that the rest of the page is inert —
+    // without the trap, that promise is false.
+    <FocusTrap onClose={onClose}>
       <div
         className="w-full max-w-sm rounded-lg border border-(--color-line) bg-(--color-panel) p-5"
         onClick={(event) => event.stopPropagation()}
@@ -498,6 +506,70 @@ function ShortcutHelp({ statuses, onClose }: { statuses: DomainStatus[]; onClose
           ))}
         </dl>
       </div>
+    </FocusTrap>
+  );
+}
+
+/**
+ * Modal shell: backdrop, focus containment, and focus restoration.
+ *
+ * Split out from the help dialog because focus handling is the part that is
+ * easy to get subtly wrong, and it is worth having in one place if a second
+ * dialog ever appears.
+ */
+function FocusTrap({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const container = containerRef.current;
+
+    const focusable = () =>
+      Array.from(
+        container?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      );
+
+    focusable()[0]?.focus();
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Tab') return;
+      const items = focusable();
+      if (items.length === 0) return;
+
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+
+      // Wrap around rather than letting focus escape to the page behind.
+      if (event.shiftKey && (active === first || !container?.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    container?.addEventListener('keydown', onKeyDown);
+    return () => {
+      container?.removeEventListener('keydown', onKeyDown);
+      // Hand focus back to whatever opened the dialog.
+      previouslyFocused?.focus?.();
+    };
+  }, []);
+
+  return (
+    <div
+      ref={containerRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Keyboard shortcuts"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      onClick={onClose}
+    >
+      {children}
     </div>
   );
 }

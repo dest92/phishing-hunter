@@ -41,6 +41,10 @@ export function InspectPanel({
 
   return (
     <div className="space-y-3">
+      {/* The card titles below are h3. Without this the document jumps h1 -> h3,
+          which is exactly what a screen-reader user uses to navigate by. */}
+      <h2 className="sr-only">Inspection details for {row.domain}</h2>
+
       {/* Toolbar: action, freshness, and the at-a-glance verdict chips. */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <button
