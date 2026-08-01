@@ -26,12 +26,7 @@ function buildCsp(nonce: string, isDev: boolean): string {
   // 'strict-dynamic' lets Next's own bootstrap load its chunks while still
   // rejecting any script the browser did not get from us.
   // Dev needs 'unsafe-eval' for React Fast Refresh; production must not have it.
-  const scriptSrc = [
-    "'self'",
-    `'nonce-${nonce}'`,
-    "'strict-dynamic'",
-    isDev ? "'unsafe-eval'" : '',
-  ]
+  const scriptSrc = ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", isDev ? "'unsafe-eval'" : '']
     .filter(Boolean)
     .join(' ');
 
@@ -94,11 +89,7 @@ export default async function proxy(request: NextRequest): Promise<NextResponse>
   requestHeaders.set('Content-Security-Policy', csp);
 
   const passThrough = () =>
-    applySecurityHeaders(
-      NextResponse.next({ request: { headers: requestHeaders } }),
-      csp,
-      nonce,
-    );
+    applySecurityHeaders(NextResponse.next({ request: { headers: requestHeaders } }), csp, nonce);
 
   if (PUBLIC_PATHS.has(pathname) || isCronPath(pathname)) {
     return passThrough();

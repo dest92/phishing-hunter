@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 /*
  * SOC-console aesthetic: dark, dense, monospace for anything an analyst has to
@@ -16,8 +16,9 @@
   --color-danger: #ff5f6d;
   --color-info: #5aa9ff;
 
-  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Fira Code", Menlo,
-    Consolas, "Liberation Mono", monospace;
+  --font-mono:
+    ui-monospace, 'SF Mono', 'JetBrains Mono', 'Fira Code', Menlo, Consolas, 'Liberation Mono',
+    monospace;
 }
 
 html {

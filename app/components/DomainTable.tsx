@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Fragment, useCallback, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 
 import { SORT_KEYS, type DomainRow, type DomainStatus, type SortKey } from '@/lib/domains';
 import { type InspectResult, isInspectResult } from '@/lib/inspect-types';
@@ -19,6 +19,7 @@ import {
   isFresh,
 } from './DomainBits';
 import { InspectPanel } from './InspectPanel';
+import { useKeyboardTriage } from './useKeyboardTriage';
 
 /**
  * Triage surface.
@@ -37,6 +38,7 @@ export function DomainTable({
   page,
   pageSize,
   serverNow,
+  reporter,
 }: {
   initialDomains: DomainRow[];
   statuses: DomainStatus[];
@@ -47,6 +49,8 @@ export function DomainTable({
   pageSize: number;
   /** Database clock, so relative times are pure and hydrate identically. */
   serverNow: number;
+  /** Signature for generated abuse reports (ABUSE_REPORT_FROM). */
+  reporter: string | null;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -85,7 +89,18 @@ export function DomainTable({
   );
 
   const patchDomain = useCallback(
-    async (id: number, patch: { status?: DomainStatus; notes?: string | null }) => {
+    async (row: DomainRow, patch: { status?: DomainStatus; notes?: string | null }) => {
+      const id = row.id;
+      // Apply immediately and roll back if the server disagrees. Triage is a
+      // rapid keyboard/click loop; waiting a round-trip per status change makes
+      // the whole queue feel stuck.
+      const previous = row;
+      applyRow({
+        ...row,
+        ...(patch.status !== undefined ? { status: patch.status } : {}),
+        ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+      });
+
       setBusy(id);
       setError(null);
       try {
@@ -95,16 +110,19 @@ export function DomainTable({
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(patch),
         });
-        const data = (await response.json().catch(() => null)) as
-          | { domain?: DomainRow; error?: string }
-          | null;
+        const data = (await response.json().catch(() => null)) as {
+          domain?: DomainRow;
+          error?: string;
+        } | null;
 
         if (!response.ok || !data?.domain) {
+          applyRow(previous);
           setError(data?.error ?? `Update failed (${response.status}).`);
           return;
         }
         applyRow(data.domain);
       } catch {
+        applyRow(previous);
         setError('Network error while saving.');
       } finally {
         setBusy(null);
@@ -124,9 +142,10 @@ export function DomainTable({
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ id: row.id }),
         });
-        const data = (await response.json().catch(() => null)) as
-          | { result?: InspectResult; error?: string }
-          | null;
+        const data = (await response.json().catch(() => null)) as {
+          result?: InspectResult;
+          error?: string;
+        } | null;
 
         if (!response.ok || !data?.result) {
           setError(data?.error ?? `Inspection failed (${response.status}).`);
@@ -143,13 +162,39 @@ export function DomainTable({
     [applyRow],
   );
 
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const { cursor, setCursor, helpOpen, setHelpOpen } = useKeyboardTriage({
+    count: rows.length,
+    onToggle: (index) => {
+      const row = rows[index];
+      if (row) setExpanded((current) => (current === row.id ? null : row.id));
+    },
+    onSetStatus: (index, statusIndex) => {
+      const row = rows[index];
+      const status = statuses[statusIndex];
+      if (row && status && row.status !== status) patchDomain(row, { status });
+    },
+    onFocusSearch: () => searchRef.current?.focus(),
+    onEscape: () => setExpanded(null),
+  });
+
+  // Keep the keyboard cursor in view as it moves down a long page.
+  useEffect(() => {
+    if (cursor === null) return;
+    const row = rows[cursor];
+    if (!row) return;
+    document.querySelector(`[data-domain-row="${row.id}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [cursor, rows]);
+
   const detailFor = (row: DomainRow) => (
     <InspectPanel
       row={row}
       busy={busy === row.id}
       now={now}
+      reporter={reporter}
       onInspect={() => inspect(row)}
-      onSaveNotes={(notes) => patchDomain(row.id, { notes })}
+      onSaveNotes={(notes) => patchDomain(row, { notes })}
     />
   );
 
@@ -165,6 +210,7 @@ export function DomainTable({
         search={search}
         onSearchChange={setSearch}
         onNavigate={navigate}
+        searchRef={searchRef}
       />
 
       {error ? (
@@ -189,33 +235,59 @@ export function DomainTable({
           {/* Desktop: dense table */}
           <div className="hidden overflow-x-auto rounded border border-(--color-line) bg-(--color-panel) md:block">
             <table className="w-full min-w-[880px] border-collapse text-left">
-              <caption className="sr-only">
-                Domains detected in Certificate Transparency.
-              </caption>
+              <caption className="sr-only">Domains detected in Certificate Transparency.</caption>
               <thead>
                 <tr className="border-b border-(--color-line) text-[11px] uppercase tracking-wider text-(--color-muted)">
-                  <SortableTh label="domain" sortKey="domain" active={activeSort} onNavigate={navigate} className="w-[32%]" />
+                  <SortableTh
+                    label="domain"
+                    sortKey="domain"
+                    active={activeSort}
+                    onNavigate={navigate}
+                    className="w-[32%]"
+                  />
                   <Th className="w-[12%]">keyword</Th>
                   <Th className="w-[9%]">match</Th>
-                  <SortableTh label="detected" sortKey="detected" active={activeSort} onNavigate={navigate} className="w-[9%]" />
+                  <SortableTh
+                    label="detected"
+                    sortKey="detected"
+                    active={activeSort}
+                    onNavigate={navigate}
+                    className="w-[9%]"
+                  />
                   <Th className="w-[8%]">cert</Th>
                   <Th className="w-[10%]">age</Th>
-                  <SortableTh label="status" sortKey="status" active={activeSort} onNavigate={navigate} className="w-[13%]" />
+                  <SortableTh
+                    label="status"
+                    sortKey="status"
+                    active={activeSort}
+                    onNavigate={navigate}
+                    className="w-[13%]"
+                  />
                   <Th className="w-[5%]">
                     <span className="sr-only">details</span>
                   </Th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => {
+                {rows.map((row, index) => {
                   const fresh = isFresh(row, now);
                   const open = expanded === row.id;
+                  const onCursor = cursor === index;
 
                   return (
                     <Fragment key={row.id}>
                       <tr
+                        data-domain-row={row.id}
+                        // Stable hook for the keyboard cursor: styling alone is
+                        // awkward to assert against and easy to break silently.
+                        data-cursor={onCursor ? 'true' : undefined}
+                        onClick={() => setCursor(index)}
                         className={`group border-b border-(--color-line)/60 align-middle transition-colors hover:bg-(--color-panel-2) ${
                           open ? 'bg-(--color-panel-2)' : ''
+                        } ${
+                          onCursor
+                            ? 'bg-(--color-panel-2) shadow-[inset_2px_0_0_0_var(--color-accent)]'
+                            : ''
                         }`}
                       >
                         <Td>
@@ -247,7 +319,7 @@ export function DomainTable({
                             row={row}
                             statuses={statuses}
                             disabled={busy === row.id}
-                            onChange={(status) => patchDomain(row.id, { status })}
+                            onChange={(status) => patchDomain(row, { status })}
                           />
                         </Td>
                         <Td>
@@ -316,7 +388,7 @@ export function DomainTable({
                         row={row}
                         statuses={statuses}
                         disabled={busy === row.id}
-                        onChange={(status) => patchDomain(row.id, { status })}
+                        onChange={(status) => patchDomain(row, { status })}
                       />
                     </div>
                     <CopyButton value={row.domain} />
@@ -358,7 +430,75 @@ export function DomainTable({
           </button>
         </div>
       </nav>
+
+      <p className="mt-2 hidden text-[11px] text-(--color-muted) md:block">
+        press <Kbd>?</Kbd> for keyboard shortcuts
+      </p>
+
+      {helpOpen ? <ShortcutHelp statuses={statuses} onClose={() => setHelpOpen(false)} /> : null}
     </section>
+  );
+}
+
+function Kbd({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="rounded border border-(--color-line) bg-(--color-panel) px-1 py-0.5 text-[10px] text-(--color-ink)">
+      {children}
+    </kbd>
+  );
+}
+
+/** Shortcut reference. Discoverability matters more than the bindings do. */
+function ShortcutHelp({ statuses, onClose }: { statuses: DomainStatus[]; onClose: () => void }) {
+  const rows: [string, string][] = [
+    ['j / ↓', 'next domain'],
+    ['k / ↑', 'previous domain'],
+    ['g / G', 'first / last'],
+    ['e / Enter', 'expand or collapse details'],
+    ...statuses.map(
+      (status, index) =>
+        [String(index + 1), `mark ${STATUS_LABELS[status] ?? status}`] as [string, string],
+    ),
+    ['/', 'focus the filter box'],
+    ['Esc', 'collapse details, or leave the current field'],
+    ['?', 'toggle this help'],
+  ];
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Keyboard shortcuts"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-sm rounded-lg border border-(--color-line) bg-(--color-panel) p-5"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm text-(--color-accent)">keyboard shortcuts</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="text-(--color-muted) hover:text-(--color-ink)"
+          >
+            ✕
+          </button>
+        </div>
+        <dl className="space-y-1.5">
+          {rows.map(([keys, description]) => (
+            <div key={keys} className="flex items-baseline justify-between gap-4 text-xs">
+              <dt className="shrink-0">
+                <Kbd>{keys}</Kbd>
+              </dt>
+              <dd className="text-right text-(--color-muted)">{description}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </div>
   );
 }
 
@@ -369,6 +509,7 @@ function Toolbar({
   search,
   onSearchChange,
   onNavigate,
+  searchRef,
 }: {
   statuses: DomainStatus[];
   activeStatus: DomainStatus | null;
@@ -376,6 +517,7 @@ function Toolbar({
   search: string;
   onSearchChange: (value: string) => void;
   onNavigate: (updates: Record<string, string | null>) => void;
+  searchRef: React.RefObject<HTMLInputElement | null>;
 }) {
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -422,6 +564,7 @@ function Toolbar({
         </select>
 
         <input
+          ref={searchRef}
           type="search"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}

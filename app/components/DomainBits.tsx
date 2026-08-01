@@ -45,13 +45,22 @@ export function FreshDot({ fresh }: { fresh: boolean }) {
   );
 }
 
-export function CopyButton({ value, className = '' }: { value: string; className?: string }) {
+export function CopyButton({
+  value,
+  label = 'copy raw',
+  className = '',
+}: {
+  value: string;
+  /** Short verb for the control; the value itself may be a whole document. */
+  label?: string;
+  className?: string;
+}) {
   const [copied, setCopied] = useState(false);
 
   return (
     <button
       type="button"
-      title={`Copy ${value}`}
+      title={label}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(value);
@@ -65,7 +74,7 @@ export function CopyButton({ value, className = '' }: { value: string; className
         copied ? 'text-(--color-accent)' : 'text-(--color-muted) hover:text-(--color-accent)'
       } ${className}`}
     >
-      {copied ? '✓ copied' : 'copy raw'}
+      {copied ? '✓ copied' : label}
     </button>
   );
 }
@@ -75,7 +84,10 @@ export function MatchBadge({ distance }: { distance: number }) {
     return <span className="text-(--color-muted)">substring</span>;
   }
   return (
-    <span className="text-(--color-warn)" title={`Levenshtein distance ${distance} from the keyword`}>
+    <span
+      className="text-(--color-warn)"
+      title={`Levenshtein distance ${distance} from the keyword`}
+    >
       typo·{distance}
     </span>
   );

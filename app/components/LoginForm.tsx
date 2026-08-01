@@ -71,7 +71,10 @@ export function LoginForm({ next }: { next: string }) {
       </div>
 
       {error ? (
-        <p role="alert" className="rounded border border-(--color-danger)/40 bg-(--color-danger)/10 px-3 py-2 text-xs text-(--color-danger)">
+        <p
+          role="alert"
+          className="rounded border border-(--color-danger)/40 bg-(--color-danger)/10 px-3 py-2 text-xs text-(--color-danger)"
+        >
           {error}
         </p>
       ) : null}

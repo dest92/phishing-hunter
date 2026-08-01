@@ -91,8 +91,7 @@ export function cronSecret(): string {
 }
 
 export type PanelCredential =
-  | { kind: 'hash'; value: string }
-  | { kind: 'plaintext'; value: string };
+  { kind: 'hash'; value: string } | { kind: 'plaintext'; value: string };
 
 /**
  * Prefer PANEL_PASSWORD_HASH. PANEL_PASSWORD stays supported because it removes
@@ -210,6 +209,18 @@ export function ipGeo(): { endpoint: string } | null {
   // Refuse plaintext: this call leaks who we are investigating.
   if (!endpoint.startsWith('https://') || !endpoint.includes('{ip}')) return null;
   return { endpoint };
+}
+
+/**
+ * Signature block appended to generated abuse reports (team name, contact
+ * address). Optional — reports are still valid without it, and it must be
+ * configuration rather than a hardcoded identity so forks do not send reports
+ * signed by someone else.
+ */
+export function abuseReportFrom(): string | null {
+  const value = raw('ABUSE_REPORT_FROM');
+  // Keep it to a short signature; this text is copied into outbound email.
+  return value ? value.slice(0, 300) : null;
 }
 
 export function isProduction(): boolean {

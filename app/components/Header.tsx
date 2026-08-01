@@ -36,8 +36,7 @@ export function Header({
             phishing<span className="text-(--color-muted)">-</span>hunter
           </h1>
           <p className="mt-1 max-w-2xl text-xs text-(--color-muted)">
-            Watching{' '}
-            <span className="text-(--color-ink)">{keywords.length}</span> keyword
+            Watching <span className="text-(--color-ink)">{keywords.length}</span> keyword
             {keywords.length === 1 ? '' : 's'} across{' '}
             <span className="text-(--color-ink)">
               {tlds.length > 0 ? tlds.map((tld) => `.${tld}`).join(' ') : 'all TLDs'}
@@ -52,7 +51,11 @@ export function Header({
       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <Stat label="total" value={counts.total ?? 0} />
         <Stat label="last 24h" value={recent24h} tone={recent24h > 0 ? 'danger' : 'default'} />
-        <Stat label="new" value={counts.new ?? 0} tone={(counts.new ?? 0) > 0 ? 'warn' : 'default'} />
+        <Stat
+          label="new"
+          value={counts.new ?? 0}
+          tone={(counts.new ?? 0) > 0 ? 'warn' : 'default'}
+        />
         <Stat label="confirmed" value={counts.confirmed ?? 0} tone="danger" />
         <Stat label="taken down" value={counts.taken_down ?? 0} tone="accent" />
         <Stat label="false positive" value={counts.false_positive ?? 0} />
@@ -82,7 +85,9 @@ export function Header({
             <Meta label="found" value={String(latestScan.new_domains)} />
             <Meta
               label="duration"
-              value={latestScan.duration_ms ? `${(latestScan.duration_ms / 1000).toFixed(1)}s` : '—'}
+              value={
+                latestScan.duration_ms ? `${(latestScan.duration_ms / 1000).toFixed(1)}s` : '—'
+              }
             />
           </>
         ) : (
@@ -133,7 +138,9 @@ function Meta({
   return (
     <span className="text-(--color-muted)">
       {label}:{' '}
-      <span className={tone === 'warn' ? 'text-(--color-warn)' : 'text-(--color-ink)'}>{value}</span>
+      <span className={tone === 'warn' ? 'text-(--color-warn)' : 'text-(--color-ink)'}>
+        {value}
+      </span>
     </span>
   );
 }

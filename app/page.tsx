@@ -8,7 +8,7 @@ import {
   listDomains,
   toSortKey,
 } from '@/lib/domains';
-import { watchKeywords, watchTlds } from '@/lib/env';
+import { abuseReportFrom, watchKeywords, watchTlds } from '@/lib/env';
 
 import { DomainTable } from './components/DomainTable';
 import { Header } from './components/Header';
@@ -30,7 +30,11 @@ export default async function DashboardPage({
 
   const searchParam = typeof params.q === 'string' ? params.q : '';
   // Constrain the search term to hostname characters before it reaches SQL.
-  const search = searchParam.toLowerCase().replace(/[^a-z0-9.-]/g, '').slice(0, 80) || null;
+  const search =
+    searchParam
+      .toLowerCase()
+      .replace(/[^a-z0-9.-]/g, '')
+      .slice(0, 80) || null;
 
   const page = Math.max(1, Number.parseInt(String(params.page ?? '1'), 10) || 1);
   const sort = toSortKey(params.sort);
@@ -73,6 +77,7 @@ export default async function DashboardPage({
         page={page}
         pageSize={PAGE_SIZE}
         serverNow={serverNow}
+        reporter={abuseReportFrom()}
       />
     </div>
   );

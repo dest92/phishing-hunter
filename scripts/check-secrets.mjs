@@ -16,20 +16,17 @@ const PATTERNS = [
   { name: 'AWS access key id', re: /\bAKIA[0-9A-Z]{16}\b/ },
   { name: 'Private key block', re: /-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----/ },
   { name: 'GitHub token', re: /\bgh[pousr]_[A-Za-z0-9]{36,}\b/ },
-  { name: 'Generic 64-hex secret assignment', re: /\b(?:SESSION_SECRET|CRON_SECRET)\s*=\s*["']?[0-9a-f]{64}\b/ },
+  {
+    name: 'Generic 64-hex secret assignment',
+    re: /\b(?:SESSION_SECRET|CRON_SECRET)\s*=\s*["']?[0-9a-f]{64}\b/,
+  },
 ];
 
 /** Placeholders in .env.example must never trip the scan. */
-const ALLOWED_SUBSTRINGS = [
-  'user:password@host.neon.tech',
-  'replace-me',
-  'scrypt$16384$8$1$',
-];
+const ALLOWED_SUBSTRINGS = ['user:password@host.neon.tech', 'replace-me', 'scrypt$16384$8$1$'];
 
 function trackedFiles() {
-  return execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' })
-    .split('\0')
-    .filter(Boolean);
+  return execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
 }
 
 const SKIP = /^(package-lock\.json|.*\.(png|jpg|jpeg|gif|ico|svg|woff2?|pdf))$/;

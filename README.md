@@ -32,9 +32,9 @@ impersonate the telco Personal. Searching crt.sh for `personal` **does not find
 
 So the scanner runs two layers:
 
-| Layer | Query | Catches |
-|---|---|---|
-| **A — substring** | `%personal%.top` | `personal-pagos.top`, `mipersonal.top` |
+| Layer              | Query                                                      | Catches                                                           |
+| ------------------ | ---------------------------------------------------------- | ----------------------------------------------------------------- |
+| **A — substring**  | `%personal%.top`                                           | `personal-pagos.top`, `mipersonal.top`                            |
 | **B — typosquats** | generated variants, plus Levenshtein ≤ N over every result | `persoonal.top`, `movisttar.top`, `andreanni.top`, `m0vistar.top` |
 
 Layer B generates doubled letters, dropped letters, homoglyphs (`o`→`0`) and
@@ -57,7 +57,12 @@ whole space over a couple of hours, while every base keyword is checked every ru
     the targeted victim and shows everyone else a 404. This was the key finding
     in the original investigation and it is flagged automatically.
 - **Triage** — status (`new` / `confirmed` / `false positive` / `taken down`)
-  and free-text notes per domain.
+  and free-text notes per domain, drivable entirely from the keyboard
+  (`j`/`k` to move, `1`–`4` to set a status, `e` to expand, `?` for the full list).
+- **Report** — a pre-filled abuse report per domain, assembled from the evidence
+  already gathered: registration date, registrar, nameservers, addresses, the
+  observed HTTP behaviour, and an explicit statement that the investigation was
+  passive. Copy it and send it to the registrar, the CDN or your CERT.
 
 ---
 
@@ -220,7 +225,8 @@ npm run dev         # dev server
 npm test            # dependency-free test suite
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint
-npm run check       # all three
+npm run format      # prettier
+npm run check       # everything CI runs
 ```
 
 The tests deliberately use no framework — a security tool should be auditable

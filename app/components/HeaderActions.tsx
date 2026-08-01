@@ -29,8 +29,7 @@ export function HeaderActions() {
         body: '{}',
       });
       const data = (await response.json().catch(() => null)) as
-        | (ScanSummary & { error?: string })
-        | null;
+        (ScanSummary & { error?: string }) | null;
 
       if (!response.ok) {
         setMessage(data?.error ?? `scan failed (${response.status})`);

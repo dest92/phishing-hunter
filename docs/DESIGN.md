@@ -40,7 +40,7 @@ about the problem, and the reason naive brand monitors miss these campaigns.
 
 - **Layer A**: `%brand%.tld`. Cheap, precise, catches compound names
   (`movistar-pagos.top`).
-- **Layer B**: generated typo variants queried directly, *plus* Levenshtein
+- **Layer B**: generated typo variants queried directly, _plus_ Levenshtein
   filtering applied to everything Layer A returns. A variant we never thought to
   generate still gets caught if it shows up in a Layer A result and is within
   the edit-distance budget.

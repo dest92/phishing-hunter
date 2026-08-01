@@ -28,9 +28,7 @@ const BLOCKED_SUFFIXES = [
   '.onion',
 ];
 
-export type HostnameCheck =
-  | { ok: true; hostname: string }
-  | { ok: false; reason: string };
+export type HostnameCheck = { ok: true; hostname: string } | { ok: false; reason: string };
 
 /**
  * Validate and normalise a user-supplied hostname.

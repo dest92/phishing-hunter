@@ -7,9 +7,16 @@ import { isBlockedAddress, normalizeHostname } from '../lib/net-guard.ts';
 import { timingSafeEqual, createSessionToken, verifySessionToken } from '../lib/session.ts';
 import { buildTerms, chunk, collectCandidates, isIgnored, matchesWatchedTld } from '../lib/scan.ts';
 import { isInspectResult } from '../lib/inspect-types.ts';
+import { abuseReportSubject, buildAbuseReport } from '../lib/abuse-report.ts';
 import { escapeHtml } from '../lib/telegram.ts';
 import { defang } from '../lib/format.ts';
-import { allVariants, generateVariants, levenshtein, matchKeyword, rotatingSlice } from '../lib/typo.ts';
+import {
+  allVariants,
+  generateVariants,
+  levenshtein,
+  matchKeyword,
+  rotatingSlice,
+} from '../lib/typo.ts';
 
 /**
  * Dependency-free test runner.
@@ -241,7 +248,11 @@ await test('collectCandidates keeps the best match and honours filters', () => {
   const found = new Map();
   collectCandidates(
     [
-      { names: ['persoonal.top', 'safe.com', 'ignored.top'], loggedAt: '2026-07-31T00:00:00.000Z', issuer: null },
+      {
+        names: ['persoonal.top', 'safe.com', 'ignored.top'],
+        loggedAt: '2026-07-31T00:00:00.000Z',
+        issuer: null,
+      },
       { names: ['movistar-pagos.top'], loggedAt: null, issuer: null },
     ],
     ['personal', 'movistar'],
@@ -300,7 +311,14 @@ const VALID_INSPECTION = {
   domain: 'persoonal.top',
   inspectedAt: '2026-07-31T10:00:00.000Z',
   dns: { a: [], aaaa: [], ns: [], mx: [], txt: [] },
-  rdap: { registeredAt: null, updatedAt: null, expiresAt: null, registrar: null, statuses: [], nameservers: [] },
+  rdap: {
+    registeredAt: null,
+    updatedAt: null,
+    expiresAt: null,
+    registrar: null,
+    statuses: [],
+    nameservers: [],
+  },
   http: [],
   ips: [],
   signals: { domainAgeDays: 1, behindCloudflare: true, goTrafficGate: true, notes: [] },
@@ -333,6 +351,110 @@ await test('rows from an older schema are rejected instead of crashing the rende
   ]) {
     assert.equal(isInspectResult(bad), false, `should reject ${JSON.stringify(bad)?.slice(0, 40)}`);
   }
+});
+
+/* -------------------------------------------------------------------------- */
+section('abuse report');
+
+const REPORT_INPUT = {
+  domain: 'persoonal.top',
+  keyword: 'personal',
+  firstSeen: '2026-07-31T10:00:00.000Z',
+  certIssued: '2026-07-31T09:30:00.000Z',
+  inspection: {
+    ...VALID_INSPECTION,
+    rdap: {
+      ...VALID_INSPECTION.rdap,
+      registeredAt: '2026-07-31T08:00:00.000Z',
+      registrar: 'Example Registrar Ltd.',
+    },
+    dns: { ...VALID_INSPECTION.dns, a: ['104.21.44.12'], ns: ['dana.ns.cloudflare.com'] },
+    http: [
+      {
+        url: 'https://persoonal.top/',
+        status: 404,
+        redirectTo: null,
+        headers: {},
+        bodySnippet: '404 page not found',
+        bodyBytes: 19,
+        goTrafficGate: true,
+      },
+    ],
+  },
+  now: Date.parse('2026-08-01T00:00:00.000Z'),
+};
+
+await test('report carries the evidence an abuse desk needs to act', () => {
+  const report = buildAbuseReport(REPORT_INPUT);
+  for (const expected of [
+    'persoonal.top',
+    'personal',
+    'Example Registrar Ltd.',
+    '104.21.44.12',
+    'dana.ns.cloudflare.com',
+    '2026-07-31 08:00:00 UTC',
+    '404 page not found',
+  ]) {
+    assert.ok(report.includes(expected), `report should mention ${expected}`);
+  }
+});
+
+await test('every evidence label is separated from its value', () => {
+  // An exact-width pad once produced "Impersonated brandpersonal" in reports
+  // that were about to be emailed to registrars.
+  const report = buildAbuseReport(REPORT_INPUT);
+  // Evidence lines only: two-space indent, a capitalised label, then a colon.
+  const evidenceLine = /^ {2}([A-Z][A-Za-z ]*:)( *)(\S.*)$/;
+  let checked = 0;
+  for (const line of report.split('\n')) {
+    const match = evidenceLine.exec(line);
+    if (!match) continue;
+    checked += 1;
+    assert.ok(match[2].length >= 1, `no separator after label in: ${line}`);
+  }
+  assert.ok(checked >= 5, `expected several evidence lines, saw ${checked}`);
+  assert.ok(report.includes('Impersonated brand:'));
+  assert.ok(!/brand:\S/.test(report));
+});
+
+await test('report states the investigation was passive', () => {
+  const report = buildAbuseReport(REPORT_INPUT);
+  assert.ok(report.includes('strictly passive'));
+  assert.ok(report.includes('No credentials'));
+  assert.ok(/no vulnerability scanning/i.test(report));
+});
+
+await test('report uses the real hostname, not the defanged UI form', () => {
+  // The recipient has to act on the exact string; defanging it would make the
+  // report useless in a registrar's ticketing system.
+  const report = buildAbuseReport(REPORT_INPUT);
+  assert.ok(!report.includes('persoonal[.]top'));
+  assert.ok(report.includes('persoonal.top'));
+});
+
+await test('report degrades gracefully with no inspection data', () => {
+  const report = buildAbuseReport({ ...REPORT_INPUT, inspection: null });
+  assert.ok(report.includes('persoonal.top'));
+  assert.ok(report.includes('Certificate'));
+  assert.ok(!report.includes('undefined'));
+  assert.ok(!report.includes('null'));
+});
+
+await test('the signature is included only when configured', () => {
+  const signed = buildAbuseReport({
+    ...REPORT_INPUT,
+    reporter: 'CERT Example <abuse@example.org>',
+  });
+  assert.ok(signed.includes('CERT Example <abuse@example.org>'));
+
+  const unsigned = buildAbuseReport({ ...REPORT_INPUT, reporter: null });
+  assert.ok(!unsigned.includes('abuse@example.org'));
+});
+
+await test('subject line names the domain and the impersonated brand', () => {
+  const subject = abuseReportSubject('persoonal.top', 'personal');
+  assert.ok(subject.includes('persoonal.top'));
+  assert.ok(subject.includes('personal'));
 });
 
 /* -------------------------------------------------------------------------- */
@@ -442,7 +564,15 @@ await test('the expiry is covered by the MAC and cannot be extended', async () =
 });
 
 await test('malformed and oversized tokens are rejected', async () => {
-  for (const token of ['', 'garbage', 'v1.1.2', 'v2.999999999.abc.def', 'a'.repeat(600), undefined, null]) {
+  for (const token of [
+    '',
+    'garbage',
+    'v1.1.2',
+    'v2.999999999.abc.def',
+    'a'.repeat(600),
+    undefined,
+    null,
+  ]) {
     assert.equal(await verifySessionToken(SECRET, token), false, `should reject ${String(token)}`);
   }
 });

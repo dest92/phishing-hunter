@@ -5,7 +5,7 @@
 Please **do not open a public issue** for a security problem.
 
 Use GitHub's private vulnerability reporting on this repository
-(*Security → Report a vulnerability*), or contact the maintainer directly. Include
+(_Security → Report a vulnerability_), or contact the maintainer directly. Include
 what you found, how to reproduce it, and what an attacker gets out of it. You
 will get an acknowledgement as soon as the maintainer sees it.
 
@@ -20,12 +20,12 @@ The panel stores a list of live phishing infrastructure and, on request, makes
 the server contact attacker-controlled hosts. That produces four adversaries
 worth designing against:
 
-| # | Adversary | What they want |
-|---|---|---|
-| 1 | Anyone on the internet | Read the findings, or get the panel to make requests for them |
-| 2 | The phishing operator | Learn they are being watched; feed poisoned data back into the panel |
-| 3 | A passive network observer | Learn which domains you are investigating |
-| 4 | Anyone who reads the repository | Find a credential in the source or the git history |
+| #   | Adversary                       | What they want                                                       |
+| --- | ------------------------------- | -------------------------------------------------------------------- |
+| 1   | Anyone on the internet          | Read the findings, or get the panel to make requests for them        |
+| 2   | The phishing operator           | Learn they are being watched; feed poisoned data back into the panel |
+| 3   | A passive network observer      | Learn which domains you are investigating                            |
+| 4   | Anyone who reads the repository | Find a credential in the source or the git history                   |
 
 ## Controls
 
@@ -41,7 +41,7 @@ worth designing against:
   missing user and a wrong password are indistinguishable by timing.
 - **Rate limiting is database-backed**, not in-memory. On serverless, an
   in-process counter is bypassed by concurrency — every cold start gets a fresh
-  map. The limiter fails *open* on a database error, because a monitoring panel
+  map. The limiter fails _open_ on a database error, because a monitoring panel
   that cannot be reached during an incident is worse than an unthrottled guess
   against a scrypt hash that is already rate-limited by its own cost.
 - Sessions are stateless signed tokens: `v1.<expiry>.<random>.<HMAC-SHA256>`.
@@ -72,7 +72,7 @@ worth designing against:
   (`X-Cron-Secret` or `Authorization: Bearer`), compared in constant time.
 - **Query-string secrets are deliberately unsupported.** URLs are logged by
   every layer of the stack and leak through `Referer`.
-- The dashboard's "Scan now" button uses a *separate* route (`/api/scan`) that
+- The dashboard's "Scan now" button uses a _separate_ route (`/api/scan`) that
   authenticates with the session cookie, so `CRON_SECRET` never has to be
   present in the browser.
 
@@ -134,7 +134,7 @@ input reaches a style attribute, so this does not create an injection path.
 ### Secrets
 
 - Every secret is read through `lib/env.ts`, never inlined at a call site.
-- Errors about configuration name the *variable*, never the value.
+- Errors about configuration name the _variable_, never the value.
 - Telegram failures are swallowed without logging the request URL, because the
   URL contains the bot token.
 - `.gitignore` excludes `.env*` except `.env.example`, which contains only

@@ -1,17 +1,6 @@
-import {
-  buildSubstringTerm,
-  buildVariantTerm,
-  queryCrtSh,
-  type CrtEntry,
-} from './crtsh';
+import { buildSubstringTerm, buildVariantTerm, queryCrtSh, type CrtEntry } from './crtsh';
 import { getSql } from './db';
-import {
-  ignoredDomains,
-  scanTuning,
-  typoMaxDistance,
-  watchKeywords,
-  watchTlds,
-} from './env';
+import { ignoredDomains, scanTuning, typoMaxDistance, watchKeywords, watchTlds } from './env';
 import { pruneRateLimits } from './rate-limit';
 import { sendNewDomainsAlert } from './telegram';
 import { allVariants, matchKeyword, rotatingSlice } from './typo';
@@ -60,7 +49,9 @@ function sleep(ms: number): Promise<void> {
 /** `example.com` matches "example.com"; `.example.com` matches any subdomain. */
 export function isIgnored(domain: string, patterns: string[]): boolean {
   return patterns.some((pattern) =>
-    pattern.startsWith('.') ? domain.endsWith(pattern) || domain === pattern.slice(1) : domain === pattern,
+    pattern.startsWith('.')
+      ? domain.endsWith(pattern) || domain === pattern.slice(1)
+      : domain === pattern,
   );
 }
 

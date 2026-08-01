@@ -1,13 +1,7 @@
 import type { NextRequest } from 'next/server';
 
 import { getDomainById, saveInspection } from '@/lib/domains';
-import {
-  enforceRateLimit,
-  guardMutation,
-  json,
-  jsonError,
-  readJsonBody,
-} from '@/lib/http';
+import { enforceRateLimit, guardMutation, json, jsonError, readJsonBody } from '@/lib/http';
 import { InspectError, inspectDomain } from '@/lib/inspect';
 
 export const maxDuration = 30;
@@ -54,10 +48,7 @@ export async function POST(request: NextRequest) {
       // Safe by construction: these messages are our own static strings.
       return jsonError(422, error.message);
     }
-    console.error(
-      '[inspect] failed:',
-      error instanceof Error ? error.message : 'unknown error',
-    );
+    console.error('[inspect] failed:', error instanceof Error ? error.message : 'unknown error');
     return jsonError(500, 'Inspection failed.');
   }
 }

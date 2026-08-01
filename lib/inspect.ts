@@ -1,13 +1,7 @@
 import dns from 'node:dns/promises';
 
 import { inspectPaths, ipGeo } from './env';
-import type {
-  DnsInfo,
-  HttpProbe,
-  InspectResult,
-  IpInfo,
-  RdapInfo,
-} from './inspect-types';
+import type { DnsInfo, HttpProbe, InspectResult, IpInfo, RdapInfo } from './inspect-types';
 import { allAddressesPublic, isBlockedAddress, normalizeHostname } from './net-guard';
 
 /**
@@ -59,7 +53,10 @@ const HEADER_ALLOWLIST = [
  */
 function sanitizeText(value: string, maxLength: number): string {
   return value
-    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '·')
+    .replace(
+      /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,
+      '·',
+    )
     .slice(0, maxLength);
 }
 
@@ -178,9 +175,8 @@ async function lookupRdap(hostname: string): Promise<RdapInfo> {
     if (Array.isArray(registrarEntity?.vcardArray)) {
       const vcard = registrarEntity.vcardArray[1];
       if (Array.isArray(vcard)) {
-        const fn = vcard.find(
-          (entry: unknown) => Array.isArray(entry) && entry[0] === 'fn',
-        ) as unknown[] | undefined;
+        const fn = vcard.find((entry: unknown) => Array.isArray(entry) && entry[0] === 'fn') as
+          unknown[] | undefined;
         if (fn && typeof fn[3] === 'string') registrar = sanitizeText(fn[3], 200);
       }
     }
@@ -242,10 +238,7 @@ async function probeHttp(hostname: string, path: string): Promise<HttpProbe> {
     probe.bodySnippet = sanitizeText(text, BODY_SNIPPET_CHARS);
     probe.goTrafficGate = detectGoTrafficGate(text);
   } catch (error) {
-    probe.error =
-      error instanceof Error
-        ? `Request failed (${error.name}).`
-        : 'Request failed.';
+    probe.error = error instanceof Error ? `Request failed (${error.name}).` : 'Request failed.';
   }
 
   return probe;
@@ -261,7 +254,8 @@ async function lookupIpInfo(ip: string): Promise<IpInfo> {
       cache: 'no-store',
       headers: { accept: 'application/json' },
     });
-    if (!response.ok) return { ip, org: null, asn: null, country: null, error: 'Geo lookup failed.' };
+    if (!response.ok)
+      return { ip, org: null, asn: null, country: null, error: 'Geo lookup failed.' };
 
     const data = (await response.json()) as Record<string, unknown>;
     const pick = (...keys: string[]): string | null => {
@@ -311,9 +305,7 @@ export async function inspectDomain(input: string): Promise<InspectResult> {
 
   const notes: string[] = [];
   if (blocked.length > 0) {
-    notes.push(
-      'Domain resolves to a private or reserved address; HTTP probing was refused.',
-    );
+    notes.push('Domain resolves to a private or reserved address; HTTP probing was refused.');
   } else if (!httpAllowed) {
     notes.push('No public address to probe over HTTP.');
   }

@@ -32,9 +32,9 @@ encuentra `persoonal`**: crt.sh matchea por substring, y "persoonal" no contiene
 
 Por eso el escáner trabaja en dos capas:
 
-| Capa | Consulta | Qué encuentra |
-|---|---|---|
-| **A — substring** | `%personal%.top` | `personal-pagos.top`, `mipersonal.top` |
+| Capa                  | Consulta                                                   | Qué encuentra                                                     |
+| --------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------- |
+| **A — substring**     | `%personal%.top`                                           | `personal-pagos.top`, `mipersonal.top`                            |
 | **B — typosquatting** | variantes generadas + Levenshtein ≤ N sobre cada resultado | `persoonal.top`, `movisttar.top`, `andreanni.top`, `m0vistar.top` |
 
 La capa B genera letras duplicadas, letras faltantes, homoglifos (`o`→`0`) y
@@ -47,7 +47,7 @@ mientras que las keywords base se consultan siempre.
 
 - **Detecta** — aparece en CT un dominio nuevo que matchea tus keywords.
 - **Alerta** — un solo mensaje de Telegram por escaneo (nunca uno por dominio),
-  con los dominios *defangeados* (`persoonal[.]top`) para que nadie los toque
+  con los dominios _defangeados_ (`persoonal[.]top`) para que nadie los toque
   sin querer desde una notificación.
 - **Investiga** — reconocimiento pasivo, a pedido:
   - DNS (A/AAAA/NS/MX/TXT)
@@ -55,11 +55,17 @@ mientras que las keywords base se consultan siempre.
     fuerte que existe**; un dominio registrado hace horas no es casualidad
   - HTTP: status, headers y un fragmento del body
   - **Detección de cloaking**: un body que sea exactamente `404 page not found`
-    es el `http.NotFound` de Go, o sea un *traffic gate* que solo le muestra la
-    página de phishing a la víctima apuntada y a todo el resto le devuelve un
-    404. Fue el hallazgo clave de la investigación original y se marca solo.
+    es el `http.NotFound` de Go, o sea un _traffic gate_ que solo le muestra la
+    página de phishing a la víctima apuntada y a todo el resto le devuelve un 404. Fue el hallazgo clave de la investigación original y se marca solo.
 - **Clasifica** — estado (`new` / `confirmed` / `false positive` / `taken down`)
-  y notas libres por dominio.
+  y notas libres por dominio, manejable enteramente desde el teclado
+  (`j`/`k` para moverte, `1`–`4` para asignar estado, `e` para expandir, `?` para
+  ver la lista completa).
+- **Reporta** — un reporte de abuse pre-armado por dominio, con la evidencia ya
+  recolectada: fecha de registro, registrador, nameservers, direcciones, el
+  comportamiento HTTP observado, y una aclaración explícita de que la
+  investigación fue pasiva. Lo copiás y lo mandás al registrador, al CDN o a tu
+  CERT.
 
 ---
 
