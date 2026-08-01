@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
 import { publicBaseUrl, sessionSecret } from './env';
+import { consume, hashIdentifier } from './rate-limit';
 import { SESSION_COOKIE, verifySessionToken } from './session';
 
 /** Shared helpers for route handlers: JSON shape, CSRF, auth, client identity. */
@@ -48,8 +49,12 @@ export function isSameOrigin(request: NextRequest): boolean {
     }
   }
 
-  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host');
-  return Boolean(host) && host === originHost;
+  // Fall back to the request's own host. Accept either header rather than
+  // letting a present-but-different `x-forwarded-host` mask the real `host`.
+  // Set PUBLIC_BASE_URL in production so this path is never needed.
+  return [request.headers.get('x-forwarded-host'), request.headers.get('host')].some(
+    (host) => Boolean(host) && host === originHost,
+  );
 }
 
 /** True when the caller presents a valid, unexpired session cookie. */
@@ -100,4 +105,27 @@ export async function guardMutation(request: NextRequest): Promise<NextResponse 
   if (!isSameOrigin(request)) return jsonError(403, 'Cross-origin request rejected.');
   if (!(await isAuthenticated())) return jsonError(401, 'Authentication required.');
   return null;
+}
+
+/**
+ * Consume one unit from a per-client rate-limit bucket.
+ *
+ * Returns a 429 to send back, or null when the request may proceed. Callers get
+ * the hashing, bucket naming and `Retry-After` handling for free, so a new
+ * endpoint cannot accidentally ship without one of them.
+ */
+export async function enforceRateLimit(
+  request: NextRequest,
+  kind: string,
+  limit: number,
+  windowSeconds: number,
+  message: string,
+): Promise<NextResponse | null> {
+  const bucket = `${kind}:${await hashIdentifier(sessionSecret(), clientIdentifier(request))}`;
+  const result = await consume(bucket, limit, windowSeconds);
+  if (result.allowed) return null;
+
+  return jsonError(429, message, {
+    headers: { 'retry-after': String(result.retryAfterSeconds) },
+  });
 }

@@ -5,7 +5,8 @@ import { parseCrtShPayload, queryCrtSh } from '../lib/crtsh.ts';
 import { detectGoTrafficGate } from '../lib/inspect.ts';
 import { isBlockedAddress, normalizeHostname } from '../lib/net-guard.ts';
 import { timingSafeEqual, createSessionToken, verifySessionToken } from '../lib/session.ts';
-import { buildTerms, collectCandidates, isIgnored, matchesWatchedTld } from '../lib/scan.ts';
+import { buildTerms, chunk, collectCandidates, isIgnored, matchesWatchedTld } from '../lib/scan.ts';
+import { isInspectResult } from '../lib/inspect-types.ts';
 import { escapeHtml } from '../lib/telegram.ts';
 import { defang } from '../lib/format.ts';
 import { allVariants, generateVariants, levenshtein, matchKeyword, rotatingSlice } from '../lib/typo.ts';
@@ -256,6 +257,23 @@ await test('collectCandidates keeps the best match and honours filters', () => {
   assert.equal(found.get('movistar-pagos.top').distance, 0);
 });
 
+await test('chunk splits for batched inserts without dropping or reordering', () => {
+  assert.deepEqual(chunk([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
+  assert.deepEqual(chunk([], 2), []);
+  assert.deepEqual(chunk([1, 2], 5), [[1, 2]]);
+  assert.deepEqual(chunk([1, 2], 0), [[1, 2]], 'a nonsense size must not loop forever');
+  const big = Array.from({ length: 450 }, (_, i) => i);
+  assert.equal(chunk(big, 200).length, 3);
+  assert.deepEqual(chunk(big, 200).flat(), big);
+});
+
+await test('collectCandidates stops growing at the per-run ceiling', () => {
+  const found = new Map();
+  const names = Array.from({ length: 1500 }, (_, i) => `personal${i}.top`);
+  collectCandidates([{ names, loggedAt: null, issuer: null }], ['personal'], ['top'], 0, [], found);
+  assert.equal(found.size, 1000, 'capped, so one huge cert cannot exhaust memory');
+});
+
 /* -------------------------------------------------------------------------- */
 section('cloaking detection');
 
@@ -273,6 +291,48 @@ await test('Go traffic gate does not fire on other 404 pages', () => {
   assert.equal(detectGoTrafficGate('404 page not found and then some'), false);
   assert.equal(detectGoTrafficGate(''), false);
   assert.equal(detectGoTrafficGate('Cannot GET /ar'), false, 'express 404');
+});
+
+/* -------------------------------------------------------------------------- */
+section('stored inspection data');
+
+const VALID_INSPECTION = {
+  domain: 'persoonal.top',
+  inspectedAt: '2026-07-31T10:00:00.000Z',
+  dns: { a: [], aaaa: [], ns: [], mx: [], txt: [] },
+  rdap: { registeredAt: null, updatedAt: null, expiresAt: null, registrar: null, statuses: [], nameservers: [] },
+  http: [],
+  ips: [],
+  signals: { domainAgeDays: 1, behindCloudflare: true, goTrafficGate: true, notes: [] },
+};
+
+await test('a well-formed inspection is accepted', () => {
+  assert.equal(isInspectResult(VALID_INSPECTION), true);
+});
+
+await test('rows from an older schema are rejected instead of crashing the render', () => {
+  // Each of these would throw somewhere in InspectPanel if it were rendered.
+  const noSignals = { ...VALID_INSPECTION };
+  delete noSignals.signals;
+  const noDns = { ...VALID_INSPECTION };
+  delete noDns.dns;
+
+  for (const bad of [
+    null,
+    undefined,
+    'a string',
+    42,
+    [],
+    {},
+    noSignals,
+    noDns,
+    { ...VALID_INSPECTION, http: 'not-an-array' },
+    { ...VALID_INSPECTION, signals: { ...VALID_INSPECTION.signals, notes: null } },
+    { ...VALID_INSPECTION, signals: { ...VALID_INSPECTION.signals, goTrafficGate: 'yes' } },
+    { ...VALID_INSPECTION, dns: { ...VALID_INSPECTION.dns, a: null } },
+  ]) {
+    assert.equal(isInspectResult(bad), false, `should reject ${JSON.stringify(bad)?.slice(0, 40)}`);
+  }
 });
 
 /* -------------------------------------------------------------------------- */

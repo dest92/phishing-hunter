@@ -6,6 +6,7 @@ import {
   getServerTime,
   isDomainStatus,
   listDomains,
+  toSortKey,
 } from '@/lib/domains';
 import { watchKeywords, watchTlds } from '@/lib/env';
 
@@ -32,11 +33,12 @@ export default async function DashboardPage({
   const search = searchParam.toLowerCase().replace(/[^a-z0-9.-]/g, '').slice(0, 80) || null;
 
   const page = Math.max(1, Number.parseInt(String(params.page ?? '1'), 10) || 1);
+  const sort = toSortKey(params.sort);
 
   let data;
   try {
     data = await Promise.all([
-      listDomains({ status, search, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }),
+      listDomains({ status, search, sort, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }),
       countDomainsByStatus(),
       countRecentDomains(24),
       getLatestScan(),
@@ -67,6 +69,7 @@ export default async function DashboardPage({
         statuses={[...DOMAIN_STATUSES]}
         activeStatus={status}
         activeSearch={search ?? ''}
+        activeSort={sort}
         page={page}
         pageSize={PAGE_SIZE}
         serverNow={serverNow}

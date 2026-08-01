@@ -1,9 +1,8 @@
 import type { NextRequest } from 'next/server';
 
 import { ConfigError, isProduction, panelCredential, sessionSecret, sessionTtlSeconds } from '@/lib/env';
-import { clientIdentifier, isSameOrigin, json, jsonError, readJsonBody } from '@/lib/http';
+import { enforceRateLimit, isSameOrigin, json, jsonError, readJsonBody } from '@/lib/http';
 import { constantTimeEquals, verifyPasswordHash } from '@/lib/password';
-import { consume, hashIdentifier } from '@/lib/rate-limit';
 import { SESSION_COOKIE, createSessionToken, sessionCookieOptions } from '@/lib/session';
 
 export const runtime = 'nodejs';
@@ -54,13 +53,16 @@ export async function POST(request: NextRequest) {
     return jsonError(500, 'Server is not configured correctly.');
   }
 
-  const bucket = `login:${await hashIdentifier(secret, clientIdentifier(request))}`;
-  const limit = await consume(bucket, MAX_ATTEMPTS, WINDOW_SECONDS);
-  if (!limit.allowed) {
+  const throttled = await enforceRateLimit(
+    request,
+    'login',
+    MAX_ATTEMPTS,
+    WINDOW_SECONDS,
+    'Too many attempts. Try again later.',
+  );
+  if (throttled) {
     await settle(startedAt);
-    return jsonError(429, 'Too many attempts. Try again later.', {
-      headers: { 'retry-after': String(limit.retryAfterSeconds) },
-    });
+    return throttled;
   }
 
   const valid =

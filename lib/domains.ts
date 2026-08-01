@@ -1,5 +1,5 @@
 import { getSql } from './db';
-import type { InspectResult } from './inspect';
+import type { InspectResult } from './inspect-types';
 
 /** Data access for the `domains` and `scan_log` tables. */
 
@@ -20,7 +20,9 @@ export type DomainRow = {
   status: DomainStatus;
   notes: string | null;
   last_inspect: string | null;
-  inspect_data: InspectResult | null;
+  /** Raw JSONB. Validate with isInspectResult() before rendering — a row
+   *  written by an older version may not match the current shape. */
+  inspect_data: unknown;
 };
 
 export type ScanLogRow = {
@@ -34,26 +36,47 @@ export type ScanLogRow = {
 
 export const MAX_NOTES_LENGTH = 4000;
 
+/** Sort options offered in the UI. Anything else falls back to `detected`. */
+export const SORT_KEYS = ['detected', 'oldest', 'domain', 'status'] as const;
+export type SortKey = (typeof SORT_KEYS)[number];
+
+export function toSortKey(value: unknown): SortKey {
+  return typeof value === 'string' && (SORT_KEYS as readonly string[]).includes(value)
+    ? (value as SortKey)
+    : 'detected';
+}
+
 export async function listDomains(options: {
   status?: DomainStatus | null;
   search?: string | null;
+  sort?: SortKey;
   limit: number;
   offset: number;
 }): Promise<DomainRow[]> {
   const sql = getSql();
   const limit = Math.min(Math.max(1, options.limit), 200);
   const offset = Math.max(0, options.offset);
-  // A LIKE pattern built from user input must have its wildcards neutralised.
+  // A LIKE pattern built from user input must have its wildcards neutralised,
+  // or a search for "%" would match every row.
   const search = options.search ? `%${options.search.replace(/[%_\\]/g, '\\$&')}%` : null;
+  const sort = options.sort ?? 'detected';
 
+  // The sort column is chosen by CASE on a bound parameter rather than by
+  // interpolating an identifier, so no user input ever reaches the SQL text.
+  // `first_seen DESC, id DESC` is always the final tiebreaker, which keeps
+  // pagination stable regardless of the chosen sort.
   return (await sql`
     SELECT id, domain, keyword, match_distance, first_seen, cert_issued,
            status, notes, last_inspect, inspect_data
     FROM domains
     WHERE (${options.status ?? null}::text IS NULL OR status = ${options.status ?? null})
       AND (${search}::text IS NULL OR domain LIKE ${search})
-    ORDER BY first_seen DESC, id DESC
-    LIMIT ${limit} OFFSET ${offset}
+    ORDER BY
+      CASE WHEN ${sort}::text = 'domain' THEN domain END ASC NULLS LAST,
+      CASE WHEN ${sort}::text = 'status' THEN status END ASC NULLS LAST,
+      CASE WHEN ${sort}::text = 'oldest' THEN first_seen END ASC NULLS LAST,
+      first_seen DESC, id DESC
+    LIMIT ${limit}::int OFFSET ${offset}::int
   `) as DomainRow[];
 }
 
@@ -75,7 +98,7 @@ export async function countRecentDomains(hours: number): Promise<number> {
   const rows = (await getSql()`
     SELECT count(*)::int AS count
     FROM domains
-    WHERE first_seen > now() - make_interval(hours => ${hours})
+    WHERE first_seen > now() - make_interval(hours => ${hours}::int)
   `) as { count: number }[];
   return rows[0]?.count ?? 0;
 }
@@ -106,7 +129,7 @@ export async function getDomainById(id: number): Promise<DomainRow | null> {
   const rows = (await getSql()`
     SELECT id, domain, keyword, match_distance, first_seen, cert_issued,
            status, notes, last_inspect, inspect_data
-    FROM domains WHERE id = ${id}
+    FROM domains WHERE id = ${id}::int
   `) as DomainRow[];
   return rows[0] ?? null;
 }
@@ -119,11 +142,15 @@ export async function updateDomain(
   const notes =
     patch.notes === undefined ? undefined : (patch.notes?.slice(0, MAX_NOTES_LENGTH) ?? null);
 
+  // Every parameter is explicitly cast: Postgres cannot infer a type for a bare
+  // NULL inside COALESCE/CASE and errors out at execution time.
   const rows = (await sql`
     UPDATE domains
-    SET status = COALESCE(${patch.status ?? null}, status),
-        notes  = CASE WHEN ${notes !== undefined} THEN ${notes ?? null} ELSE notes END
-    WHERE id = ${id}
+    SET status = COALESCE(${patch.status ?? null}::text, status),
+        notes  = CASE WHEN ${notes !== undefined}::boolean
+                      THEN ${notes ?? null}::text
+                      ELSE notes END
+    WHERE id = ${id}::int
     RETURNING id, domain, keyword, match_distance, first_seen, cert_issued,
               status, notes, last_inspect, inspect_data
   `) as DomainRow[];
@@ -134,6 +161,6 @@ export async function saveInspection(id: number, result: InspectResult): Promise
   await getSql()`
     UPDATE domains
     SET last_inspect = now(), inspect_data = ${JSON.stringify(result)}::jsonb
-    WHERE id = ${id}
+    WHERE id = ${id}::int
   `;
 }

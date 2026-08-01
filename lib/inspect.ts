@@ -1,6 +1,13 @@
 import dns from 'node:dns/promises';
 
 import { inspectPaths, ipGeo } from './env';
+import type {
+  DnsInfo,
+  HttpProbe,
+  InspectResult,
+  IpInfo,
+  RdapInfo,
+} from './inspect-types';
 import { allAddressesPublic, isBlockedAddress, normalizeHostname } from './net-guard';
 
 /**
@@ -22,60 +29,14 @@ const BODY_SNIPPET_CHARS = 500;
  *  Go traffic gate serving 404 to everyone who is not the targeted victim. */
 const GO_NOT_FOUND = '404 page not found';
 
-export type DnsInfo = {
-  a: string[];
-  aaaa: string[];
-  ns: string[];
-  mx: string[];
-  txt: string[];
-  error?: string;
-};
-
-export type RdapInfo = {
-  registeredAt: string | null;
-  updatedAt: string | null;
-  expiresAt: string | null;
-  registrar: string | null;
-  statuses: string[];
-  nameservers: string[];
-  error?: string;
-};
-
-export type HttpProbe = {
-  url: string;
-  status: number | null;
-  redirectTo: string | null;
-  headers: Record<string, string>;
-  bodySnippet: string;
-  bodyBytes: number;
-  goTrafficGate: boolean;
-  error?: string;
-};
-
-export type IpInfo = {
-  ip: string;
-  org: string | null;
-  asn: string | null;
-  country: string | null;
-  error?: string;
-};
-
-export type InspectResult = {
-  domain: string;
-  inspectedAt: string;
-  dns: DnsInfo;
-  rdap: RdapInfo;
-  http: HttpProbe[];
-  ips: IpInfo[];
-  signals: {
-    /** Age in whole days from RDAP registration; null when unknown. */
-    domainAgeDays: number | null;
-    behindCloudflare: boolean;
-    goTrafficGate: boolean;
-    /** Free-text notes for the operator, already safe to render as text. */
-    notes: string[];
-  };
-};
+export type {
+  DnsInfo,
+  HttpProbe,
+  InspectResult,
+  InspectSignals,
+  IpInfo,
+  RdapInfo,
+} from './inspect-types';
 
 /** Response headers worth keeping. An allowlist, so we never store cookies. */
 const HEADER_ALLOWLIST = [

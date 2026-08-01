@@ -40,15 +40,15 @@ export async function consume(
   try {
     const rows = (await sql`
       INSERT INTO rate_limit (bucket, hits, window_start)
-      VALUES (${bucket}, 1, now())
+      VALUES (${bucket}::text, 1, now())
       ON CONFLICT (bucket) DO UPDATE
         SET hits = CASE
-              WHEN rate_limit.window_start < now() - make_interval(secs => ${windowSeconds})
+              WHEN rate_limit.window_start < now() - make_interval(secs => ${windowSeconds}::double precision)
               THEN 1
               ELSE rate_limit.hits + 1
             END,
             window_start = CASE
-              WHEN rate_limit.window_start < now() - make_interval(secs => ${windowSeconds})
+              WHEN rate_limit.window_start < now() - make_interval(secs => ${windowSeconds}::double precision)
               THEN now()
               ELSE rate_limit.window_start
             END

@@ -139,6 +139,6 @@ export const config = {
      * Note: no `missing: [prefetch]` exclusion here on purpose — skipping the
      * proxy for prefetch requests would let a prefetched page bypass the gate.
      */
-    '/((?!_next/static|_next/image|favicon.ico|robots.txt).*)',
+    '/((?!_next/static|_next/image|favicon\\.ico|icon\\.svg|apple-icon\\.png|robots\\.txt).*)',
   ],
 };

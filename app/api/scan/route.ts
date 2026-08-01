@@ -1,8 +1,6 @@
 import type { NextRequest } from 'next/server';
 
-import { clientIdentifier, guardMutation, json, jsonError } from '@/lib/http';
-import { sessionSecret } from '@/lib/env';
-import { consume, hashIdentifier } from '@/lib/rate-limit';
+import { enforceRateLimit, guardMutation, json, jsonError } from '@/lib/http';
 import { runScan } from '@/lib/scan';
 
 export const maxDuration = 60;
@@ -20,13 +18,14 @@ export async function POST(request: NextRequest) {
   if (denied) return denied;
 
   // Manual scans hammer crt.sh if someone leans on the button.
-  const bucket = `scan:${await hashIdentifier(sessionSecret(), clientIdentifier(request))}`;
-  const limit = await consume(bucket, 4, 15 * 60);
-  if (!limit.allowed) {
-    return jsonError(429, 'Scan rate limit reached. Try again shortly.', {
-      headers: { 'retry-after': String(limit.retryAfterSeconds) },
-    });
-  }
+  const throttled = await enforceRateLimit(
+    request,
+    'scan',
+    4,
+    15 * 60,
+    'Scan rate limit reached. Try again shortly.',
+  );
+  if (throttled) return throttled;
 
   try {
     return json(await runScan());

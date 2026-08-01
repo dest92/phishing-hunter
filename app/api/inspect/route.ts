@@ -1,10 +1,14 @@
 import type { NextRequest } from 'next/server';
 
-import { sessionSecret } from '@/lib/env';
 import { getDomainById, saveInspection } from '@/lib/domains';
-import { clientIdentifier, guardMutation, json, jsonError, readJsonBody } from '@/lib/http';
+import {
+  enforceRateLimit,
+  guardMutation,
+  json,
+  jsonError,
+  readJsonBody,
+} from '@/lib/http';
 import { InspectError, inspectDomain } from '@/lib/inspect';
-import { consume, hashIdentifier } from '@/lib/rate-limit';
 
 export const maxDuration = 30;
 export const runtime = 'nodejs'; // needs node:dns
@@ -29,13 +33,14 @@ export async function POST(request: NextRequest) {
     return jsonError(400, 'A numeric domain id is required.');
   }
 
-  const bucket = `inspect:${await hashIdentifier(sessionSecret(), clientIdentifier(request))}`;
-  const limit = await consume(bucket, 60, 15 * 60);
-  if (!limit.allowed) {
-    return jsonError(429, 'Inspection rate limit reached.', {
-      headers: { 'retry-after': String(limit.retryAfterSeconds) },
-    });
-  }
+  const throttled = await enforceRateLimit(
+    request,
+    'inspect',
+    60,
+    15 * 60,
+    'Inspection rate limit reached.',
+  );
+  if (throttled) return throttled;
 
   const row = await getDomainById(id);
   if (!row) return jsonError(404, 'Domain not found.');

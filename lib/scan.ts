@@ -29,6 +29,16 @@ import { allVariants, matchKeyword, rotatingSlice } from './typo';
 /** Rotation period: how long one variant window stays selected. */
 const ROTATION_PERIOD_MS = 15 * 60 * 1000;
 
+/**
+ * Ceiling on candidates carried out of one run. A single certificate can carry
+ * hundreds of SANs, so without a cap a wildcard-heavy result set could balloon
+ * memory and the insert. Anything beyond this is picked up next run.
+ */
+const MAX_CANDIDATES = 1000;
+
+/** Rows per INSERT statement. Keeps any single query well under Neon's limits. */
+const INSERT_CHUNK_SIZE = 200;
+
 export type ScanSummary = {
   ok: true;
   termsQueried: number;
@@ -94,6 +104,8 @@ export function collectCandidates(
 ): void {
   for (const entry of entries) {
     for (const name of entry.names) {
+      // Stop growing once the run's ceiling is reached; the rest is next run's.
+      if (into.size >= MAX_CANDIDATES && !into.has(name)) return;
       if (!matchesWatchedTld(name, tlds)) continue;
       if (isIgnored(name, ignore)) continue;
 
@@ -180,10 +192,25 @@ export async function runScan(): Promise<ScanSummary> {
   };
 }
 
+/** Split a list into fixed-size chunks, preserving order. */
+export function chunk<T>(items: T[], size: number): T[][] {
+  if (size <= 0) return [items];
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
+  return chunks;
+}
+
 /**
  * Insert candidates, returning only the rows that did not already exist.
+ *
  * `ON CONFLICT DO NOTHING ... RETURNING` is what makes "new" mean new, with no
  * read-then-write race between concurrent scans.
+ *
+ * Written as a set-based `unnest` insert rather than a statement per candidate:
+ * Neon's driver speaks HTTP, so a row-at-a-time loop is one network round-trip
+ * per row. A broad keyword can easily match hundreds of hostnames, which would
+ * spend the entire function budget on round-trips after the scan itself already
+ * finished. One statement per chunk keeps that to a handful.
  */
 async function persistCandidates(
   candidates: Candidate[],
@@ -192,19 +219,27 @@ async function persistCandidates(
   const sql = getSql();
   const inserted: { domain: string; keyword: string }[] = [];
 
-  // Chunked so one oversized run cannot build a multi-megabyte statement.
-  for (const candidate of candidates.slice(0, 500)) {
+  for (const batch of chunk(candidates.slice(0, MAX_CANDIDATES), INSERT_CHUNK_SIZE)) {
     try {
       const rows = (await sql`
         INSERT INTO domains (domain, keyword, match_distance, cert_issued)
-        VALUES (${candidate.domain}, ${candidate.keyword}, ${candidate.distance},
-                ${candidate.certIssued})
+        SELECT * FROM unnest(
+          ${batch.map((c) => c.domain)}::text[],
+          ${batch.map((c) => c.keyword)}::text[],
+          ${batch.map((c) => c.distance)}::smallint[],
+          ${batch.map((c) => c.certIssued)}::timestamptz[]
+        )
         ON CONFLICT (domain) DO NOTHING
         RETURNING domain, keyword
       `) as { domain: string; keyword: string }[];
-      if (rows[0]) inserted.push(rows[0]);
-    } catch {
-      // A single bad row should not lose the rest of the batch.
+      inserted.push(...rows);
+    } catch (error) {
+      // One bad chunk must not lose the others. Log the shape, never the data —
+      // candidate hostnames are attacker-controlled.
+      console.error(
+        `[scan] failed to persist a batch of ${batch.length}:`,
+        error instanceof Error ? error.message : 'unknown error',
+      );
     }
   }
   return inserted;
@@ -219,7 +254,8 @@ async function recordScan(entry: {
   try {
     await getSql()`
       INSERT INTO scan_log (terms_ok, terms_failed, new_domains, duration_ms)
-      VALUES (${entry.termsOk}, ${entry.termsFailed}, ${entry.newDomains}, ${entry.durationMs})
+      VALUES (${entry.termsOk}::int, ${entry.termsFailed}::int,
+              ${entry.newDomains}::int, ${entry.durationMs}::int)
     `;
   } catch {
     /* the scan itself succeeded; losing the log line is not fatal */
